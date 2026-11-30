@@ -1,7 +1,7 @@
 const API_URL = "https://api.anthropic.com/v1/messages";
 // claude-sonnet-4-5-20250929 was used until it retired on 2026-11-30, after
-// which every scan failed. Use an undated alias-style ID.
-const MODEL = "claude-opus-5-5";
+// which every scan failed. Haiku is the low-cost tier and handles receipts well.
+const MODEL = "claude-haiku-5-5";
 const ALL_UNREADABLE = "vendor,date,subtotal,total";
 
 // The key lives in appConfig/settings.anthropicKey (via the cached config);
@@ -18,8 +18,17 @@ const getAnthropicKey = () => {
 
 const PROMPT = `You are extracting data from a receipt photo. There may be multiple overlapping slips, UI overlays, or partial obstructions — read ALL visible text carefully.
 
-Respond ONLY with valid JSON, no markdown, no explanation:
-{"vendor":"store or business name","date":"YYYY-MM-DD","subtotal":"amount before tax","gst":"GST/HST amount or null","pst":"PST amount or null","tip":"tip/gratuity amount or null","total":"final amount charged to card","category":"one of: Gas, Auto, Food/Entertainment, Misc","province":"2-letter province code or null","unreadable_fields":"comma-separated list of fields you could not determine, or empty string"}
+Fields to return (use null for any value you cannot determine):
+- vendor: store or business name
+- date: YYYY-MM-DD
+- subtotal: amount before tax
+- gst: GST/HST amount
+- pst: PST amount
+- tip: tip/gratuity amount
+- total: final amount charged to card
+- category: one of Gas, Auto, Food/Entertainment, Misc
+- province: 2-letter province code
+- unreadable_fields: comma-separated list of fields you could not determine, or empty string
 
 EXTRACTION RULES:
 - All amounts as plain numbers like 12.34, no $ signs or commas
@@ -43,6 +52,41 @@ COMMON RECEIPT PATTERNS:
 - If only one total visible and no tax breakdown, that total is the final charged amount.
 - CRITICAL TOTAL RULE: total must ALWAYS be >= subtotal. If total equals subtotal but GST was calculated, total = subtotal + gst + pst. Never let total equal subtotal when taxes exist.`;
 
+const nullableString = { anyOf: [{ type: "string" }, { type: "null" }] };
+
+// Structured outputs: the API guarantees the reply is JSON matching this schema.
+const RECEIPT_SCHEMA = {
+  type: "object",
+  properties: {
+    vendor: nullableString,
+    date: nullableString,
+    subtotal: nullableString,
+    gst: nullableString,
+    pst: nullableString,
+    tip: nullableString,
+    total: nullableString,
+    category: {
+      type: "string",
+      enum: ["Gas", "Auto", "Food/Entertainment", "Misc"],
+    },
+    province: nullableString,
+    unreadable_fields: { type: "string" },
+  },
+  required: [
+    "vendor",
+    "date",
+    "subtotal",
+    "gst",
+    "pst",
+    "tip",
+    "total",
+    "category",
+    "province",
+    "unreadable_fields",
+  ],
+  additionalProperties: false,
+};
+
 // Sends a base64 receipt image to Claude and returns the parsed fields.
 // On any failure returns { unreadable_fields, _error } so the user can enter
 // values by hand and the screen can say what went wrong.
@@ -65,7 +109,10 @@ export async function scanReceipt(base64Data, mediaType) {
         // Thinking is always on for this model and counts toward max_tokens,
         // so leave plenty of room; only the tokens actually used are billed.
         max_tokens: 16000,
-        output_config: { effort: "low" },
+        output_config: {
+          effort: "low",
+          format: { type: "json_schema", schema: RECEIPT_SCHEMA },
+        },
         messages: [
           {
             role: "user",
@@ -91,11 +138,17 @@ export async function scanReceipt(base64Data, mediaType) {
     if (result.stop_reason === "refusal") {
       throw new Error("the scanner declined this image");
     }
+    if (result.stop_reason === "max_tokens") {
+      throw new Error("the scanner ran out of room before finishing");
+    }
     // The reply can start with (empty) thinking blocks; the JSON is in the text block.
-    const text =
-      (result.content || []).find((block) => block.type === "text")?.text ||
-      "{}";
-    return JSON.parse(text.replace(/```json|```/g, "").trim());
+    const text = (result.content || []).find(
+      (block) => block.type === "text",
+    )?.text;
+    if (!text) {
+      throw new Error("the scanner returned no data");
+    }
+    return JSON.parse(text);
   } catch (error) {
     console.error("Receipt scan error:", error);
     return { unreadable_fields: ALL_UNREADABLE, _error: error.message };

@@ -37,6 +37,8 @@ the source tree has been trusted in production for a while.
 - Anthropic API called directly from the browser for receipt OCR (`src/lib/scanReceipt.js`). The model ID is in
   `MODEL` there; when Anthropic retires that model every scan fails, so update it
   (the Sonnet 4.5 retirement on 2026-11-30 broke scanning until it was changed).
+  Scans use Claude Haiku 5.5 with structured outputs (`RECEIPT_SCHEMA`), so the
+  reply is always JSON in that shape; change the schema and the prompt together.
 - Deployed to GitHub Pages via GitHub Actions
 
 ## Firebase
