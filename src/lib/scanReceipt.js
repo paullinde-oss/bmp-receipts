@@ -1,5 +1,7 @@
 const API_URL = "https://api.anthropic.com/v1/messages";
-const MODEL = "claude-sonnet-4-5-20250929";
+// claude-sonnet-4-5-20250929 was used until it retired on 2026-11-30, after
+// which every scan failed. Use an undated alias-style ID.
+const MODEL = "claude-opus-5-5";
 const ALL_UNREADABLE = "vendor,date,subtotal,total";
 
 // The key lives in appConfig/settings.anthropicKey (via the cached config);
@@ -42,7 +44,8 @@ COMMON RECEIPT PATTERNS:
 - CRITICAL TOTAL RULE: total must ALWAYS be >= subtotal. If total equals subtotal but GST was calculated, total = subtotal + gst + pst. Never let total equal subtotal when taxes exist.`;
 
 // Sends a base64 receipt image to Claude and returns the parsed fields.
-// On any failure returns { unreadable_fields } so the user can enter values by hand.
+// On any failure returns { unreadable_fields, _error } so the user can enter
+// values by hand and the screen can say what went wrong.
 export async function scanReceipt(base64Data, mediaType) {
   const apiKey = getAnthropicKey();
   if (!apiKey) {
@@ -59,7 +62,10 @@ export async function scanReceipt(base64Data, mediaType) {
       },
       body: JSON.stringify({
         model: MODEL,
-        max_tokens: 300,
+        // Thinking is always on for this model and counts toward max_tokens,
+        // so leave plenty of room; only the tokens actually used are billed.
+        max_tokens: 16000,
+        output_config: { effort: "low" },
         messages: [
           {
             role: "user",
@@ -79,10 +85,19 @@ export async function scanReceipt(base64Data, mediaType) {
       }),
     });
     const result = await response.json();
-    const text = result.content?.[0]?.text || "{}";
+    if (!response.ok) {
+      throw new Error(result.error?.message || `HTTP ${response.status}`);
+    }
+    if (result.stop_reason === "refusal") {
+      throw new Error("the scanner declined this image");
+    }
+    // The reply can start with (empty) thinking blocks; the JSON is in the text block.
+    const text =
+      (result.content || []).find((block) => block.type === "text")?.text ||
+      "{}";
     return JSON.parse(text.replace(/```json|```/g, "").trim());
   } catch (error) {
     console.error("Receipt scan error:", error);
-    return { unreadable_fields: ALL_UNREADABLE };
+    return { unreadable_fields: ALL_UNREADABLE, _error: error.message };
   }
 }
