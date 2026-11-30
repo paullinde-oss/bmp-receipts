@@ -85,7 +85,7 @@ export function Home({ user, toast, onCapture }) {
     touchStartYRef.current = touchEvent.touches[0].clientY;
   };
   const onTouchMove = (touchEvent) => {
-    if (!touchStartYRef.current) {
+    if (touchStartYRef.current === null) {
       return;
     }
     if (

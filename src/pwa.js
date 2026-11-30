@@ -1,12 +1,6 @@
 // ── PWA Bootstrap ────────────────────────────────────────────────────────────
 
-// 1. Point manifest link to the real manifest.json served from GitHub Pages
-(function () {
-  var el = document.getElementById("pwa-manifest");
-  if (el) el.href = "/bmp-receipts/manifest.json";
-})();
-
-// 2. Register real sw.js (must be same-origin, blob URLs are blocked)
+// 1. Register real sw.js (must be same-origin, blob URLs are blocked)
 if ("serviceWorker" in navigator) {
   navigator.serviceWorker
     .register("/bmp-receipts/sw.js", { scope: "/bmp-receipts/" })
@@ -15,7 +9,7 @@ if ("serviceWorker" in navigator) {
     });
 }
 
-// 3. PWA install support — exposes window.bmpInstallApp() for the Settings tab
+// 2. PWA install support — exposes window.bmpInstallApp() for the Settings tab
 (function () {
   var isIOS = /iPhone|iPad|iPod/.test(navigator.userAgent) && !window.MSStream;
 
