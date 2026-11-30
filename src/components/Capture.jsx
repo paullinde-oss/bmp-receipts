@@ -230,7 +230,13 @@ export function Capture({
       }
       setUnreadable(unreadableFields);
       setIsScanning(false);
-      if (scan.vendor) {
+      if (scan._nokey) {
+        toast.error(
+          "Scanning isn't set up (no API key) — fill in fields manually",
+        );
+      } else if (scan._error) {
+        toast.error(`Scan failed: ${scan._error} — fill in fields manually`);
+      } else if (scan.vendor) {
         toast.success("✓ Receipt data extracted");
       }
     };

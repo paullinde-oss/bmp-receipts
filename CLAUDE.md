@@ -34,7 +34,9 @@ the source tree has been trusted in production for a while.
 
 - React 18.3.1, built with Vite
 - Firebase 10.14.1: Firestore + Storage (no Firebase Auth)
-- Anthropic API called directly from the browser for receipt OCR (`src/lib/scanReceipt.js`)
+- Anthropic API called directly from the browser for receipt OCR (`src/lib/scanReceipt.js`). The model ID is in
+  `MODEL` there; when Anthropic retires that model every scan fails, so update it
+  (the Sonnet 4.5 retirement on 2026-11-30 broke scanning until it was changed).
 - Deployed to GitHub Pages via GitHub Actions
 
 ## Firebase
