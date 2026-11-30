@@ -57,7 +57,8 @@ export function Settings({
       setIsUnlocking(false);
     }
   };
-  // Only used to display a masked preview of the current key; the real key lives in shared config.
+  // Masked preview of the shared key (appConfig/settings.anthropicKey). Starts from
+  // the old per-device key and is replaced by the shared one once config loads.
   const [savedApiKey, setSavedApiKey] = useState(
     () => localStorage.getItem("bmp_rt_api_key") || "",
   );
@@ -104,6 +105,9 @@ export function Settings({
       loadConfig().then((config) => {
         if (config.scanCap) {
           setScanCap(config.scanCap);
+        }
+        if (config.anthropicKey) {
+          setSavedApiKey(config.anthropicKey);
         }
         if (config.users) {
           setUsers(config.users);

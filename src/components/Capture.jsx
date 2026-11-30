@@ -122,7 +122,7 @@ export function Capture({
     setImageFile(image);
     setPreviewUrl(URL.createObjectURL(image));
     const reader = new FileReader();
-    reader.onload = async (loadEvent) => {
+    const scanImage = async (loadEvent) => {
       const base64Data = loadEvent.target.result.split(",")[1];
       setIsScanning(true);
       toast.info("🤖 Analyzing receipt...");
@@ -150,9 +150,6 @@ export function Capture({
       if (scan.date) {
         onChange("date", scan.date);
         extractedFields.add("date");
-      }
-      if (scan.date) {
-        onChange("date", scan.date);
       }
       if (scan.category && allFolders.includes(scan.category)) {
         setSelectedFolder(scan.category);
@@ -240,6 +237,18 @@ export function Capture({
         toast.success("✓ Receipt data extracted");
       }
     };
+    // Any unexpected error must still end the "scanning" state, or the form
+    // stays hidden behind the spinner.
+    reader.onload = async (loadEvent) => {
+      try {
+        await scanImage(loadEvent);
+      } catch (error) {
+        console.error("Scan failed:", error);
+        setIsScanning(false);
+        toast.error("Scan failed — fill in fields manually");
+      }
+    };
+    reader.onerror = () => toast.error("Could not read that image file");
     reader.readAsDataURL(file);
   };
   // Looks for one of this user's receipts with the same date and total. If found,
