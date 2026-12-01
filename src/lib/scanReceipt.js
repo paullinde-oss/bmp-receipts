@@ -16,7 +16,7 @@ const getAnthropicKey = () => {
   return localStorage.getItem("bmp_rt_api_key") || "";
 };
 
-const PROMPT = `You are extracting data from a receipt photo. There may be multiple overlapping slips, UI overlays, or partial obstructions — read ALL visible text carefully.
+const PROMPT = `You are extracting data from a receipt photo or PDF. If it has several pages, use all of them. There may be multiple overlapping slips, UI overlays, or partial obstructions — read ALL visible text carefully.
 
 Fields to return (use null for any value you cannot determine):
 - vendor: store or business name
@@ -118,7 +118,8 @@ export async function scanReceipt(base64Data, mediaType) {
             role: "user",
             content: [
               {
-                type: "image",
+                // PDFs go in a document block (all pages are read); photos in an image block.
+                type: mediaType === "application/pdf" ? "document" : "image",
                 source: {
                   type: "base64",
                   media_type: mediaType,
