@@ -27,6 +27,9 @@ import {
 } from "../lib/images";
 import { scanReceipt } from "../lib/scanReceipt";
 
+// The Claude API accepts requests up to 32 MB; base64 adds about a third.
+const MAX_PDF_SCAN_BYTES = 20 * 1024 * 1024;
+
 export function Capture({
   user,
   toast,
@@ -98,12 +101,18 @@ export function Capture({
     if (!file) {
       return;
     }
+    // A PDF is sent to Claude as-is so every page is read; the page-1 image
+    // made below is only for the preview and the stored photo.
+    let pdfFile = null;
     if (
       file.type === "application/pdf" ||
       ((fileName = file.name) != null &&
         fileName.toLowerCase().endsWith(".pdf"))
     ) {
       toast.info("📄 Converting PDF to image...");
+      if (file.size <= MAX_PDF_SCAN_BYTES) {
+        pdfFile = file;
+      }
       const convertedImage = await pdfToImage(file);
       if (!convertedImage) {
         toast.error("Could not read PDF — try a JPG or PNG instead");
@@ -133,7 +142,10 @@ export function Capture({
         );
         return;
       }
-      const scan = await scanReceipt(base64Data, image.type || "image/jpeg");
+      const scan = await scanReceipt(
+        base64Data,
+        pdfFile ? "application/pdf" : image.type || "image/jpeg",
+      );
       const unreadableFields = new Set(
         (scan.unreadable_fields || "")
           .split(",")
@@ -249,7 +261,8 @@ export function Capture({
       }
     };
     reader.onerror = () => toast.error("Could not read that image file");
-    reader.readAsDataURL(file);
+    // Scan the converted image (e.g. HEIC -> JPEG), not the original upload.
+    reader.readAsDataURL(pdfFile || image);
   };
   // Looks for one of this user's receipts with the same date and total. If found,
   // shows the "Possible Duplicate" box (Save Anyway / Cancel) and returns true.
